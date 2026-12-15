@@ -1,0 +1,38 @@
+/* D:\tea\frontend\src\styles\phase2.css  (new, imported in App.jsx) */
+.slider { position: relative; height: 380px; background-size: cover; background-position: center; color: #fff; }
+.slider-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; }
+.slider h1 { font-size: 38px; margin-bottom: 8px; }
+.slider p { font-size: 18px; margin-bottom: 18px; }
+.slider-arrow { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,.4); color: #fff; border: none; font-size: 32px; width: 42px; height: 56px; cursor: pointer; }
+.slider-arrow.left { left: 0; }
+.slider-arrow.right { right: 0; }
+.slider-dots { position: absolute; bottom: 12px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.5); cursor: pointer; }
+.dot.active { background: #fff; }
+
+.section-head { display: flex; justify-content: space-between; align-items: baseline; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+.cat-card { border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; color: inherit; text-align: center; background: #fff; transition: box-shadow .2s; }
+.cat-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.cat-card img, .cat-placeholder { width: 100%; height: 140px; object-fit: cover; display: block; }
+.cat-placeholder { display: flex; align-items: center; justify-content: center; font-size: 48px; background: var(--light); }
+.cat-card h3 { margin: 10px 8px; font-size: 16px; }
+
+.crud-form { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+.row { display: flex; gap: 8px; align-items: center; }
+select { padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; width: 100%; }
+.table { width: 100%; border-collapse: collapse; background: #fff; }
+.table th, .table td { border-bottom: 1px solid #e5e7eb; padding: 8px; text-align: left; vertical-align: middle; }
+.thumb { width: 70px; height: 46px; object-fit: cover; border-radius: 6px; }
+.badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.badge.active { background: #dcfce7; color: #166534; }
+.badge.inactive { background: #f3f4f6; color: #6b7280; }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn-danger { border-color: #dc2626; color: #dc2626; }
+.btn-danger:hover { background: #fee2e2; }
+.admin-content { max-width: 960px; }
+
+@media (max-width: 700px) {
+  .slider { height: 300px; }
+  .slider h1 { font-size: 26px; }
+}
