@@ -1,10 +1,7 @@
 // D:\tea\backend\controllers\reviewController.js
 import Review from "../models/Review.js";
 import User from "../models/User.js";
-import { deleteUpload } from "../utils/deleteFile.js";
-
-const imgPath = (file) => `/uploads/reviews/${file.filename}`;
-const discard = (file) => file && deleteUpload(imgPath(file));
+import { uploadToCloudinary, deleteFromCloudinary } from "../utils/cloudinaryUpload.js";
 
 const validate = ({ rating, comment }) => {
   const r = Number(rating);
@@ -51,24 +48,26 @@ export const getReviews = async (req, res) => {
 
 // CUSTOMER
 export const createReview = async (req, res) => {
+  let uploaded = null;
   try {
-    if (!(await ensureCustomer(req, res))) return discard(req.file);
+    if (!(await ensureCustomer(req, res))) return;
 
     const v = validate(req.body);
     if (v.error) {
-      discard(req.file);
       return res.status(400).json({ message: v.error });
     }
+
+    if (req.file) uploaded = await uploadToCloudinary(req.file.buffer, "reviews");
 
     const review = await Review.create({
       user: req.user.id,
       rating: v.rating,
       comment: v.comment,
-      image: req.file ? imgPath(req.file) : "",
+      image: uploaded?.url || "",
     });
     res.status(201).json(review);
   } catch (e) {
-    discard(req.file);
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to submit review", error: e.message });
   }
 };
@@ -82,13 +81,13 @@ export const getMyReviews = async (req, res) => {
 };
 
 export const updateMyReview = async (req, res) => {
+  let uploaded = null;
   try {
-    if (!(await ensureCustomer(req, res))) return discard(req.file);
+    if (!(await ensureCustomer(req, res))) return;
 
     // user filter = a customer can only touch their own review
     const review = await Review.findOne({ _id: req.params.id, user: req.user.id });
     if (!review) {
-      discard(req.file);
       return res.status(404).json({ message: "Review not found" });
     }
 
@@ -97,26 +96,26 @@ export const updateMyReview = async (req, res) => {
       comment: req.body.comment ?? review.comment,
     });
     if (v.error) {
-      discard(req.file);
       return res.status(400).json({ message: v.error });
     }
 
     review.rating = v.rating;
     review.comment = v.comment;
 
+    const oldImage = review.image;
     if (req.file) {
-      deleteUpload(review.image);
-      review.image = imgPath(req.file);
+      uploaded = await uploadToCloudinary(req.file.buffer, "reviews");
+      review.image = uploaded.url;
     } else if (req.body.removeImage === "true") {
-      deleteUpload(review.image);
       review.image = "";
     }
 
     review.status = "pending"; // edited reviews need approval again
     await review.save();
+    if (oldImage !== review.image) await deleteFromCloudinary(oldImage);
     res.json(review);
   } catch (e) {
-    discard(req.file);
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to update review", error: e.message });
   }
 };
@@ -125,7 +124,7 @@ export const deleteMyReview = async (req, res) => {
   try {
     const review = await Review.findOneAndDelete({ _id: req.params.id, user: req.user.id });
     if (!review) return res.status(404).json({ message: "Review not found" });
-    deleteUpload(review.image);
+    await deleteFromCloudinary(review.image);
     res.json({ message: "Review deleted" });
   } catch (e) {
     res.status(500).json({ message: "Failed to delete review" });
@@ -163,7 +162,7 @@ export const adminDeleteReview = async (req, res) => {
   try {
     const review = await Review.findByIdAndDelete(req.params.id);
     if (!review) return res.status(404).json({ message: "Review not found" });
-    deleteUpload(review.image);
+    await deleteFromCloudinary(review.image);
     res.json({ message: "Review deleted" });
   } catch (e) {
     res.status(500).json({ message: "Failed to delete review" });

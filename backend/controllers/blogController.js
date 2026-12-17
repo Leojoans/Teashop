@@ -1,10 +1,9 @@
 // D:\tea\backend\controllers\blogController.js
 import slugify from "slugify";
 import Blog from "../models/Blog.js";
-import { deleteUpload } from "../utils/deleteFile.js";
+import { uploadToCloudinary, deleteFromCloudinary } from "../utils/cloudinaryUpload.js";
 
 const FIELDS = ["title", "excerpt", "content", "author", "status"];
-const coverPath = (file) => `/uploads/blogs/${file.filename}`;
 
 const makeSlug = async (title, ignoreId) => {
   const base = slugify(title, { lower: true, strict: true }) || "blog";
@@ -69,36 +68,36 @@ export const adminGetBlog = async (req, res) => {
 };
 
 export const createBlog = async (req, res) => {
+  let uploaded = null;
   try {
     const { title, content } = req.body;
     if (!title || !content) {
-      if (req.file) deleteUpload(coverPath(req.file));
       return res.status(400).json({ message: "Title and content are required" });
     }
 
     const data = Object.fromEntries(FIELDS.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]]));
     if (!data.excerpt) data.excerpt = content.slice(0, 160);
+    const slug = await makeSlug(title);
+    if (req.file) uploaded = await uploadToCloudinary(req.file.buffer, "blogs");
 
     const blog = await Blog.create({
       ...data,
-      slug: await makeSlug(title),
-      coverImage: req.file ? coverPath(req.file) : "",
+      slug,
+      coverImage: uploaded?.url || "",
       publishedAt: data.status === "published" ? new Date() : undefined,
     });
     res.status(201).json(blog);
   } catch (e) {
-    if (req.file) deleteUpload(coverPath(req.file));
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to create blog", error: e.message });
   }
 };
 
 export const updateBlog = async (req, res) => {
+  let uploaded = null;
   try {
     const blog = await Blog.findById(req.params.id);
-    if (!blog) {
-      if (req.file) deleteUpload(coverPath(req.file));
-      return res.status(404).json({ message: "Blog not found" });
-    }
+    if (!blog) return res.status(404).json({ message: "Blog not found" });
 
     const newTitle = req.body.title?.trim();
     if (newTitle && newTitle !== blog.title) blog.slug = await makeSlug(newTitle, blog._id);
@@ -109,15 +108,17 @@ export const updateBlog = async (req, res) => {
     if (!blog.excerpt) blog.excerpt = blog.content.slice(0, 160);
     if (blog.status === "published" && !blog.publishedAt) blog.publishedAt = new Date();
 
+    const oldImage = blog.coverImage;
     if (req.file) {
-      deleteUpload(blog.coverImage);
-      blog.coverImage = coverPath(req.file);
+      uploaded = await uploadToCloudinary(req.file.buffer, "blogs");
+      blog.coverImage = uploaded.url;
     }
 
     await blog.save();
+    if (uploaded) await deleteFromCloudinary(oldImage);
     res.json(blog);
   } catch (e) {
-    if (req.file) deleteUpload(coverPath(req.file));
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to update blog", error: e.message });
   }
 };
@@ -126,7 +127,7 @@ export const deleteBlog = async (req, res) => {
   try {
     const blog = await Blog.findByIdAndDelete(req.params.id);
     if (!blog) return res.status(404).json({ message: "Blog not found" });
-    deleteUpload(blog.coverImage);
+    await deleteFromCloudinary(blog.coverImage);
     res.json({ message: "Blog deleted" });
   } catch (e) {
     res.status(500).json({ message: "Failed to delete blog" });

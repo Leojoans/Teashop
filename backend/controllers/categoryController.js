@@ -2,7 +2,7 @@
 import slugify from "slugify";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
-import { deleteUpload } from "../utils/deleteFile.js";
+import { uploadToCloudinary, deleteFromCloudinary } from "../utils/cloudinaryUpload.js";
 
 const FIELDS = ["name", "description", "displayOrder", "status"];
 
@@ -47,42 +47,36 @@ export const adminGetCategories = async (req, res) => {
 };
 
 export const createCategory = async (req, res) => {
+  let uploaded = null;
   try {
     const { name } = req.body;
     if (!name) return res.status(400).json({ message: "Category name is required" });
     if (await Category.findOne({ name: new RegExp(`^${name.trim()}$`, "i") })) {
-      if (req.file) deleteUpload(`/uploads/categories/${req.file.filename}`);
       return res.status(409).json({ message: "Category name already exists" });
     }
 
     const data = Object.fromEntries(FIELDS.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]]));
-    const category = await Category.create({
-      ...data,
-      slug: await makeSlug(name),
-      image: req.file ? `/uploads/categories/${req.file.filename}` : "",
-    });
+    const slug = await makeSlug(name);
+    if (req.file) uploaded = await uploadToCloudinary(req.file.buffer, "categories");
+
+    const category = await Category.create({ ...data, slug, image: uploaded?.url || "" });
     res.status(201).json(category);
   } catch (e) {
-    if (req.file) deleteUpload(`/uploads/categories/${req.file.filename}`);
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to create category", error: e.message });
   }
 };
 
 export const updateCategory = async (req, res) => {
+  let uploaded = null;
   try {
     const category = await Category.findById(req.params.id);
-    if (!category) {
-      if (req.file) deleteUpload(`/uploads/categories/${req.file.filename}`);
-      return res.status(404).json({ message: "Category not found" });
-    }
+    if (!category) return res.status(404).json({ message: "Category not found" });
 
     const newName = req.body.name?.trim();
     if (newName && newName !== category.name) {
       const clash = await Category.findOne({ name: new RegExp(`^${newName}$`, "i"), _id: { $ne: category._id } });
-      if (clash) {
-        if (req.file) deleteUpload(`/uploads/categories/${req.file.filename}`);
-        return res.status(409).json({ message: "Category name already exists" });
-      }
+      if (clash) return res.status(409).json({ message: "Category name already exists" });
       category.slug = await makeSlug(newName, category._id);
     }
 
@@ -90,14 +84,17 @@ export const updateCategory = async (req, res) => {
       if (req.body[f] !== undefined) category[f] = req.body[f];
     });
 
+    const oldImage = category.image;
     if (req.file) {
-      deleteUpload(category.image);
-      category.image = `/uploads/categories/${req.file.filename}`;
+      uploaded = await uploadToCloudinary(req.file.buffer, "categories");
+      category.image = uploaded.url;
     }
 
     await category.save();
+    if (uploaded) await deleteFromCloudinary(oldImage);
     res.json(category);
   } catch (e) {
+    await deleteFromCloudinary(uploaded?.url);
     res.status(500).json({ message: "Failed to update category", error: e.message });
   }
 };
@@ -110,7 +107,7 @@ export const deleteCategory = async (req, res) => {
     }
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ message: "Category not found" });
-    deleteUpload(category.image);
+    await deleteFromCloudinary(category.image);
     res.json({ message: "Category deleted" });
   } catch (e) {
     res.status(500).json({ message: "Failed to delete category" });

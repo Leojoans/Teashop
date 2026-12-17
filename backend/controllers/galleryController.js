@@ -1,8 +1,6 @@
 // D:\tea\backend\controllers\galleryController.js
 import GalleryPhoto from "../models/GalleryPhoto.js";
-import { deleteUpload } from "../utils/deleteFile.js";
-
-const photoPath = (file) => `/uploads/gallery/${file.filename}`;
+import { uploadToCloudinary, deleteFromCloudinary } from "../utils/cloudinaryUpload.js";
 
 // PUBLIC  ?limit=6
 export const getGallery = async (req, res) => {
@@ -27,16 +25,21 @@ export const adminGetGallery = async (req, res) => {
 
 // upload one or many photos at once (field "images")
 export const createPhotos = async (req, res) => {
+  const urls = [];
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ message: "Please choose at least one image" });
     }
+    for (const file of req.files) {
+      const { url } = await uploadToCloudinary(file.buffer, "gallery");
+      urls.push(url);
+    }
     const docs = await GalleryPhoto.insertMany(
-      req.files.map((f) => ({ title: req.body.title || "", image: photoPath(f) }))
+      urls.map((url) => ({ title: req.body.title || "", image: url }))
     );
     res.status(201).json(docs);
   } catch (e) {
-    (req.files || []).forEach((f) => deleteUpload(photoPath(f)));
+    await Promise.all(urls.map((url) => deleteFromCloudinary(url)));
     res.status(500).json({ message: "Failed to upload photos", error: e.message });
   }
 };
@@ -60,7 +63,7 @@ export const deletePhoto = async (req, res) => {
   try {
     const photo = await GalleryPhoto.findByIdAndDelete(req.params.id);
     if (!photo) return res.status(404).json({ message: "Photo not found" });
-    deleteUpload(photo.image);
+    await deleteFromCloudinary(photo.image);
     res.json({ message: "Photo deleted" });
   } catch (e) {
     res.status(500).json({ message: "Failed to delete photo" });
